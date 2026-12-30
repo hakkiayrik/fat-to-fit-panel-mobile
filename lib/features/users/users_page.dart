@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/api/paged_list.dart';
 import '../../core/session/providers.dart';
+import '../../core/ui/components.dart';
 import '../../core/ui/paged_view.dart';
 import '../../core/ui/state_views.dart';
 import 'user_detail_page.dart';
@@ -40,18 +41,26 @@ class UsersPage extends ConsumerStatefulWidget {
 }
 
 class _UsersPageState extends ConsumerState<UsersPage> {
+  final _field = TextEditingController();
   Timer? _debounce;
   String _search = '';
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _field.dispose();
     super.dispose();
   }
 
   void _onSearch(String value) {
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 400), () => setState(() => _search = value.trim()));
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _field.clear();
+    setState(() => _search = '');
   }
 
   @override
@@ -67,6 +76,7 @@ class _UsersPageState extends ConsumerState<UsersPage> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: TextField(
+              controller: _field,
               onChanged: _onSearch,
               textInputAction: TextInputAction.search,
               decoration: const InputDecoration(hintText: 'Ad ya da e-posta ara', prefixIcon: Icon(Icons.search)),
@@ -81,15 +91,27 @@ class _UsersPageState extends ConsumerState<UsersPage> {
                 onLoadMore: () => ref.read(provider.notifier).loadMore(),
                 emptyIcon: Icons.person_search_outlined,
                 emptyText: 'Danışan bulunamadı.',
+                emptyActionLabel: _search.isEmpty ? null : 'Aramayı temizle',
+                onEmptyAction: _clearSearch,
                 itemBuilder: (user) => Card(
                   child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    leading: Hero(
+                      tag: 'user-${user['id']}',
+                      child: InitialsAvatar('${user['first_name']} ${user['last_name']}'),
+                    ),
                     title: Text('${user['first_name']} ${user['last_name']}'),
                     subtitle: Text(user['email'] as String? ?? ''),
                     trailing: canOpen ? const Icon(Icons.chevron_right) : null,
                     onTap: canOpen
                         ? () => Navigator.push(
                             context,
-                            MaterialPageRoute<void>(builder: (_) => UserDetailPage(id: user['id'] as int)),
+                            MaterialPageRoute<void>(
+                              builder: (_) => UserDetailPage(
+                                id: user['id'] as int,
+                                name: '${user['first_name']} ${user['last_name']}',
+                              ),
+                            ),
                           )
                         : null,
                   ),

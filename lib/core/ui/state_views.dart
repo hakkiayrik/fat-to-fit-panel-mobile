@@ -2,19 +2,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
+import 'components.dart';
+
 /// Yükleniyor / hata / veri durumlarını tek yerden yönetir; aşağı çekince yeniler.
 class AsyncBody<T> extends StatelessWidget {
-  const AsyncBody({super.key, required this.value, required this.onRetry, required this.builder});
+  const AsyncBody({super.key, required this.value, required this.onRetry, required this.builder, this.loading});
 
   final AsyncValue<T> value;
   final Future<void> Function() onRetry;
   final Widget Function(T data) builder;
+  final Widget? loading;
 
   @override
   Widget build(BuildContext context) => value.when(
     skipLoadingOnReload: true,
     data: (data) => RefreshIndicator(onRefresh: onRetry, child: builder(data)),
-    loading: () => const Center(child: CircularProgressIndicator()),
+    loading: () => loading ?? const SkeletonList(),
     error: (error, _) => MessageView(
       icon: Icons.cloud_off_outlined,
       message: error.toString(),
@@ -46,7 +49,11 @@ class MessageView extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(icon, size: 48, color: Theme.of(context).colorScheme.outline),
+                CircleAvatar(
+                  radius: 44,
+                  backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+                  child: Icon(icon, size: 40, color: Theme.of(context).colorScheme.onPrimaryContainer),
+                ),
                 const SizedBox(height: 16),
                 Text(message, textAlign: TextAlign.center),
                 if (actionLabel != null) ...[

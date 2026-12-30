@@ -5,16 +5,21 @@ import '../../core/api/api_client.dart';
 import '../../core/api/api_exception.dart';
 import '../../core/api/paged_list.dart';
 import '../../core/session/providers.dart';
+import '../../core/ui/components.dart';
+import '../../core/ui/motion.dart';
 import '../../core/ui/paged_view.dart';
 import '../../core/ui/state_views.dart';
 import 'appointments_data.dart';
 
 class AppointmentsPage extends StatelessWidget {
-  const AppointmentsPage({super.key});
+  const AppointmentsPage({super.key, this.initialTab = 0});
+
+  final int initialTab;
 
   @override
   Widget build(BuildContext context) => DefaultTabController(
     length: AppointmentFilter.values.length,
+    initialIndex: initialTab,
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Randevular'),
@@ -42,6 +47,8 @@ class _AppointmentList extends ConsumerWidget {
         onLoadMore: () => ref.read(provider.notifier).loadMore(),
         emptyIcon: Icons.event_available_outlined,
         emptyText: 'Randevu yok.',
+        emptyActionLabel: filter == AppointmentFilter.waiting ? 'Onaylı randevuları gör' : null,
+        onEmptyAction: () => DefaultTabController.of(context).animateTo(AppointmentFilter.approved.index),
         itemBuilder: (item) => _AppointmentCard(item),
       ),
     );
@@ -69,6 +76,7 @@ class _AppointmentCardState extends ConsumerState<_AppointmentCard> {
   Future<void> _run(String action, {Json? body}) async {
     setState(() => _busy = true);
     final messenger = ScaffoldMessenger.of(context);
+    final overlay = Overlay.of(context, rootOverlay: true);
     // İstek sürerken sekme değişirse kart kapanır ve `ref` kullanılamaz; container yaşamaya devam eder.
     final container = ProviderScope.containerOf(context, listen: false);
 
@@ -78,6 +86,7 @@ class _AppointmentCardState extends ConsumerState<_AppointmentCard> {
       if (!messenger.mounted) return;
       // Randevu başka sekmeye geçtiği için bütün listeler yenilenir.
       container.invalidate(appointmentsProvider);
+      if (action == 'approve' || action == 'complete') celebrate(overlay);
       messenger.showSnackBar(const SnackBar(content: Text('İşlem tamamlandı.')));
     } on ApiException catch (e) {
       if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(e.message)));
@@ -135,43 +144,69 @@ class _AppointmentCardState extends ConsumerState<_AppointmentCard> {
     final canEdit = ref.watch(currentSessionProvider).can('edit-appointment');
     final status = item['status'] as String?;
 
+    final note = item['note'] as String? ?? '';
+    final startsAt = item['starts_at'] as String?;
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: Text(_name(item['user']), style: theme.textTheme.titleMedium)),
-                Text(item['status_label'] as String? ?? '', style: theme.textTheme.labelLarge),
+                DateBadge(startsAt),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(_name(item['user']), style: theme.textTheme.titleMedium),
+                      const SizedBox(height: 2),
+                      Text(formatDateTime(startsAt, 'EEEE, HH:mm'), style: theme.textTheme.bodyMedium),
+                      Text(
+                        'Uzman: ${_name(item['admin'])}',
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-            const SizedBox(height: 4),
-            Text(formatDateTime(item['starts_at'] as String?)),
-            Text('Uzman: ${_name(item['admin'])}', style: theme.textTheme.bodySmall),
-            if ((item['note'] as String?)?.isNotEmpty ?? false) ...[
-              const SizedBox(height: 8),
-              Text(item['note'] as String),
+            const SizedBox(height: 10),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: StatusChip(status: status, label: item['status_label'] as String? ?? ''),
+            ),
+            if (note.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(note),
+              ),
             ],
             if (canEdit && (status == 'waiting' || status == 'approved')) ...[
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
+              const SizedBox(height: 14),
+              Row(
                 children: [
-                  if (status == 'waiting') ...[
-                    FilledButton(onPressed: _busy ? null : () => _run('approve'), child: const Text('Onayla')),
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _runWithReason('reject'),
-                      child: const Text('Reddet'),
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: _busy ? null : () => _runWithReason(status == 'waiting' ? 'reject' : 'cancel'),
+                      child: Text(status == 'waiting' ? 'Reddet' : 'İptal et'),
                     ),
-                  ] else ...[
-                    FilledButton(onPressed: _busy ? null : () => _run('complete'), child: const Text('Tamamlandı')),
-                    OutlinedButton(
-                      onPressed: _busy ? null : () => _runWithReason('cancel'),
-                      child: const Text('İptal et'),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      onPressed: _busy ? null : () => _run(status == 'waiting' ? 'approve' : 'complete'),
+                      child: Text(status == 'waiting' ? 'Onayla' : 'Tamamlandı'),
                     ),
-                  ],
+                  ),
                 ],
               ),
             ],

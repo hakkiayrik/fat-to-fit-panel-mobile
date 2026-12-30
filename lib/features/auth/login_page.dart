@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api/api_exception.dart';
 import '../../core/session/providers.dart';
+import '../../core/ui/components.dart';
 
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -68,13 +69,40 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Icon(Icons.monitor_heart_outlined, size: 56, color: theme.colorScheme.primary),
-                      const SizedBox(height: 16),
-                      Text('Yönetici girişi', textAlign: TextAlign.center, style: theme.textTheme.headlineSmall),
-                      const SizedBox(height: 32),
+                      HeroCard(
+                        child: Column(
+                          children: [
+                            const SizedBox(height: 12),
+                            CircleAvatar(
+                              radius: 36,
+                              backgroundColor: HeroCard.foreground(theme.colorScheme),
+                              child: Icon(
+                                Icons.monitor_heart_outlined,
+                                size: 40,
+                                color: HeroCard.background(theme.colorScheme),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                            Text(
+                              'Yönetici girişi',
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.headlineSmall?.copyWith(
+                                color: HeroCard.foreground(theme.colorScheme),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            const Text('Kurumunu cebinden yönet', textAlign: TextAlign.center),
+                            const SizedBox(height: 12),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 24),
                       TextFormField(
                         controller: _username,
-                        decoration: const InputDecoration(labelText: 'Kullanıcı adı'),
+                        decoration: const InputDecoration(
+                          labelText: 'Kullanıcı adı',
+                          prefixIcon: Icon(Icons.person_outline),
+                        ),
                         autofillHints: const [AutofillHints.username],
                         autocorrect: false,
                         textInputAction: TextInputAction.next,
@@ -87,6 +115,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                         autofillHints: const [AutofillHints.password],
                         decoration: InputDecoration(
                           labelText: 'Şifre',
+                          prefixIcon: const Icon(Icons.lock_outline),
                           suffixIcon: IconButton(
                             tooltip: _obscure ? 'Şifreyi göster' : 'Şifreyi gizle',
                             icon: Icon(_obscure ? Icons.visibility : Icons.visibility_off),
