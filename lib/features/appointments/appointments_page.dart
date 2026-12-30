@@ -1,0 +1,183 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/api/api_client.dart';
+import '../../core/api/api_exception.dart';
+import '../../core/api/paged_list.dart';
+import '../../core/session/providers.dart';
+import '../../core/ui/paged_view.dart';
+import '../../core/ui/state_views.dart';
+import 'appointments_data.dart';
+
+class AppointmentsPage extends StatelessWidget {
+  const AppointmentsPage({super.key});
+
+  @override
+  Widget build(BuildContext context) => DefaultTabController(
+    length: AppointmentFilter.values.length,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Randevular'),
+        bottom: TabBar(tabs: [for (final f in AppointmentFilter.values) Tab(text: f.label)]),
+      ),
+      body: TabBarView(children: [for (final f in AppointmentFilter.values) _AppointmentList(f)]),
+    ),
+  );
+}
+
+class _AppointmentList extends ConsumerWidget {
+  const _AppointmentList(this.filter);
+
+  final AppointmentFilter filter;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = appointmentsProvider(filter);
+
+    return AsyncBody<Paged>(
+      value: ref.watch(provider),
+      onRetry: () => ref.refresh(provider.future),
+      builder: (paged) => PagedView(
+        paged: paged,
+        onLoadMore: () => ref.read(provider.notifier).loadMore(),
+        emptyIcon: Icons.event_available_outlined,
+        emptyText: 'Randevu yok.',
+        itemBuilder: (item) => _AppointmentCard(item),
+      ),
+    );
+  }
+}
+
+class _AppointmentCard extends ConsumerStatefulWidget {
+  const _AppointmentCard(this.item);
+
+  final Json item;
+
+  @override
+  ConsumerState<_AppointmentCard> createState() => _AppointmentCardState();
+}
+
+class _AppointmentCardState extends ConsumerState<_AppointmentCard> {
+  bool _busy = false;
+
+  String _name(Object? person) {
+    final json = person as Json?;
+
+    return json == null ? '-' : '${json['first_name']} ${json['last_name']}';
+  }
+
+  Future<void> _run(String action, {Json? body}) async {
+    setState(() => _busy = true);
+    final messenger = ScaffoldMessenger.of(context);
+    // İstek sürerken sekme değişirse kart kapanır ve `ref` kullanılamaz; container yaşamaya devam eder.
+    final container = ProviderScope.containerOf(context, listen: false);
+
+    try {
+      await ref.read(apiProvider).post('appointment/${widget.item['id']}/$action', body);
+      // Çıkış yapıldıysa container da messenger da artık yok.
+      if (!messenger.mounted) return;
+      // Randevu başka sekmeye geçtiği için bütün listeler yenilenir.
+      container.invalidate(appointmentsProvider);
+      messenger.showSnackBar(const SnackBar(content: Text('İşlem tamamlandı.')));
+    } on ApiException catch (e) {
+      if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Red ve iptalde neden listeden seçilir.
+  Future<void> _runWithReason(String action) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final List<Json> reasons;
+
+    try {
+      final all = await ref.read(reasonsProvider.future);
+      reasons = all.where((r) => r['type'] == action).toList();
+    } on ApiException catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    }
+    if (!mounted) return;
+
+    final reasonId = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Text(
+                reasons.isEmpty ? 'Tanımlı neden bulunmuyor.' : 'Neden seç',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            for (final reason in reasons)
+              ListTile(
+                title: Text(reason['title'] as String? ?? '-'),
+                onTap: () => Navigator.pop(context, reason['id'] as int),
+              ),
+          ],
+        ),
+      ),
+    );
+
+    if (reasonId != null && mounted) await _run(action, body: {'reason_id': reasonId});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    final theme = Theme.of(context);
+    final canEdit = ref.watch(currentSessionProvider).can('edit-appointment');
+    final status = item['status'] as String?;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(child: Text(_name(item['user']), style: theme.textTheme.titleMedium)),
+                Text(item['status_label'] as String? ?? '', style: theme.textTheme.labelLarge),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(formatDateTime(item['starts_at'] as String?)),
+            Text('Uzman: ${_name(item['admin'])}', style: theme.textTheme.bodySmall),
+            if ((item['note'] as String?)?.isNotEmpty ?? false) ...[
+              const SizedBox(height: 8),
+              Text(item['note'] as String),
+            ],
+            if (canEdit && (status == 'waiting' || status == 'approved')) ...[
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                children: [
+                  if (status == 'waiting') ...[
+                    FilledButton(onPressed: _busy ? null : () => _run('approve'), child: const Text('Onayla')),
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _runWithReason('reject'),
+                      child: const Text('Reddet'),
+                    ),
+                  ] else ...[
+                    FilledButton(onPressed: _busy ? null : () => _run('complete'), child: const Text('Tamamlandı')),
+                    OutlinedButton(
+                      onPressed: _busy ? null : () => _runWithReason('cancel'),
+                      child: const Text('İptal et'),
+                    ),
+                  ],
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
