@@ -6,9 +6,11 @@ import '../../core/api/api_exception.dart';
 import '../../core/api/paged_list.dart';
 import '../../core/session/providers.dart';
 import '../../core/ui/components.dart';
+import '../../core/ui/contact_buttons.dart';
 import '../../core/ui/motion.dart';
 import '../../core/ui/paged_view.dart';
 import '../../core/ui/state_views.dart';
+import '../users/user_detail_page.dart';
 import 'appointments_data.dart';
 
 class AppointmentsPage extends StatelessWidget {
@@ -23,7 +25,11 @@ class AppointmentsPage extends StatelessWidget {
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Randevular'),
-        bottom: TabBar(tabs: [for (final f in AppointmentFilter.values) Tab(text: f.label)]),
+        bottom: TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [for (final f in AppointmentFilter.values) Tab(text: f.label)],
+        ),
       ),
       body: TabBarView(children: [for (final f in AppointmentFilter.values) _AppointmentList(f)]),
     ),
@@ -47,7 +53,7 @@ class _AppointmentList extends ConsumerWidget {
         onLoadMore: () => ref.read(provider.notifier).loadMore(),
         emptyIcon: Icons.event_available_outlined,
         emptyText: 'Randevu yok.',
-        emptyActionLabel: filter == AppointmentFilter.waiting ? 'Onaylı randevuları gör' : null,
+        emptyActionLabel: filter == AppointmentFilter.waiting ? 'Yaklaşan randevuları gör' : null,
         onEmptyAction: () => DefaultTabController.of(context).animateTo(AppointmentFilter.approved.index),
         itemBuilder: (item) => _AppointmentCard(item),
       ),
@@ -141,7 +147,12 @@ class _AppointmentCardState extends ConsumerState<_AppointmentCard> {
   Widget build(BuildContext context) {
     final item = widget.item;
     final theme = Theme.of(context);
-    final canEdit = ref.watch(currentSessionProvider).can('edit-appointment');
+    final session = ref.watch(currentSessionProvider);
+    final canEdit = session.can('edit-appointment');
+    final user = item['user'] as Json?;
+    final userId = user?['id'] as int?;
+    // Detay ucu backend'de `edit-user` izni istiyor.
+    final canOpenUser = userId != null && session.can('edit-user');
     final status = item['status'] as String?;
 
     final note = item['note'] as String? ?? '';
@@ -153,31 +164,46 @@ class _AppointmentCardState extends ConsumerState<_AppointmentCard> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                DateBadge(startsAt),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(_name(item['user']), style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text(formatDateTime(startsAt, 'EEEE, HH:mm'), style: theme.textTheme.bodyMedium),
-                      Text(
-                        'Uzman: ${_name(item['admin'])}',
-                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+            InkWell(
+              borderRadius: BorderRadius.circular(14),
+              onTap: canOpenUser
+                  ? () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => UserDetailPage(id: userId, name: _name(user)),
                       ),
-                    ],
+                    )
+                  : null,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  DateBadge(startsAt),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(_name(item['user']), style: theme.textTheme.titleMedium),
+                        const SizedBox(height: 2),
+                        Text(formatDateTime(startsAt, 'EEEE, HH:mm'), style: theme.textTheme.bodyMedium),
+                        Text(
+                          'Uzman: ${_name(item['admin'])}',
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                  if (canOpenUser) const Icon(Icons.chevron_right),
+                ],
+              ),
             ),
             const SizedBox(height: 10),
-            Align(
-              alignment: Alignment.centerLeft,
-              child: StatusChip(status: status, label: item['status_label'] as String? ?? ''),
+            Row(
+              children: [
+                StatusChip(status: status, label: item['status_label'] as String? ?? ''),
+                const Spacer(),
+                ContactButtons(user?['phone'] as String?, name: _name(user)),
+              ],
             ),
             if (note.isNotEmpty) ...[
               const SizedBox(height: 10),

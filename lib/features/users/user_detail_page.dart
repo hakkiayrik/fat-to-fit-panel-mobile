@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/session/providers.dart';
 import '../../core/ui/components.dart';
+import '../../core/ui/contact_buttons.dart';
 import '../../core/ui/state_views.dart';
 
 final userProvider = FutureProvider.autoDispose.family<Json, int>(
@@ -43,6 +44,8 @@ class UserDetailPage extends ConsumerWidget {
             padding: const EdgeInsets.all(16),
             children: [
               _DetailHeader(id, fullName),
+              Center(child: ContactButtons(user['phone'] as String?, name: fullName)),
+              const SizedBox(height: 12),
               SectionCard(children: [_Row('E-posta', user['email']), _Row('Telefon', user['phone'])]),
               for (final group in groups)
                 SectionCard(

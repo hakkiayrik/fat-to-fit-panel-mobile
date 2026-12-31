@@ -14,8 +14,8 @@ flutter run --dart-define=GATEWAY_URL=http://demo.localhost:8080
 
 ## Kapsam (v1)
 
-Giriş/çıkış, kurum teması, izinlere göre menü, özet, randevular (onayla, reddet, tamamla, iptal), danışan listesi ve
-salt okunur danışan kartı, profil. Yalnız Türkçe.
+Giriş/çıkış, kurum teması, izinlere göre menü, özet (ölçüm takip listesiyle), randevular (onayla, reddet, tamamla,
+iptal), danışan listesi ve salt okunur danışan kartı, telefonla arama ve WhatsApp, profil. Yalnız Türkçe.
 
 Henüz yok: randevu oluşturma ve takvim, ölçüm/program ekranları, bildirimler, şifre sıfırlama, mağaza ikon ve imzası.
 

@@ -137,7 +137,7 @@ void main() {
     final server = SlowServer();
     await tester.pumpWidget(signedIn(server, const AppointmentsPage()));
     await settle(tester);
-    await tester.tap(find.text('Onaylı'));
+    await tester.tap(find.text('Yaklaşan'));
     await settle(tester);
     final before = server.log.length;
 

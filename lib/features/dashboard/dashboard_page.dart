@@ -4,9 +4,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/api/api_client.dart';
 import '../../core/session/providers.dart';
 import '../../core/ui/components.dart';
+import '../../core/ui/contact_buttons.dart';
 import '../../core/ui/motion.dart';
 import '../../core/ui/state_views.dart';
 import '../appointments/appointments_data.dart';
+import '../users/user_detail_page.dart';
 
 final dashboardProvider = FutureProvider.autoDispose<Json>(
   // Hiçbir bölüme izni olmayan yöneticide backend boş dizi (`[]`) döner.
@@ -38,6 +40,7 @@ class DashboardPage extends ConsumerWidget {
           builder: (data) {
             final appointments = data['appointments'] as Json?;
             final users = data['users'] as Json?;
+            final followUp = data['follow_up'] as Json?;
             final waiting = (appointments?['waiting'] as List?)?.cast<Json>() ?? const [];
             final today = (appointments?['today'] as List?)?.cast<Json>() ?? const [];
 
@@ -101,6 +104,7 @@ class DashboardPage extends ConsumerWidget {
                     open(AppointmentFilter.waiting),
                   ),
                 ],
+                if (followUp != null) _FollowUpSection(followUp, canOpenUser: session.can('edit-user')),
                 if (appointments == null && users == null) const Text('Görüntüleyebileceğin bir özet bulunmuyor.'),
               ],
             );
@@ -276,4 +280,38 @@ class _AppointmentSection extends StatelessWidget {
         ),
     ],
   );
+}
+
+/// Bir süredir ölçüm girmeyen danışanlar; buradan aranır ya da yazılır.
+class _FollowUpSection extends StatelessWidget {
+  const _FollowUpSection(this.data, {required this.canOpenUser});
+
+  final Json data;
+  final bool canOpenUser;
+
+  @override
+  Widget build(BuildContext context) {
+    final users = (data['users'] as List?)?.cast<Json>() ?? const [];
+    if (users.isEmpty) return const SizedBox.shrink();
+
+    return SectionCard(
+      title: '${data['days']} gündür ölçüm girmeyenler (${data['count']})',
+      children: [
+        for (final user in users)
+          ListTile(
+            onTap: canOpenUser
+                ? () => Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => UserDetailPage(id: user['id'] as int, name: user['name'] as String? ?? ''),
+                    ),
+                  )
+                : null,
+            title: Text(user['name'] as String? ?? 'Danışan'),
+            subtitle: Text('Son ölçüm: ${formatDateTime(user['last_measured_at'] as String?, 'd MMMM y')}'),
+            trailing: ContactButtons(user['phone'] as String?, name: user['name'] as String? ?? 'Danışan'),
+          ),
+      ],
+    );
+  }
 }
