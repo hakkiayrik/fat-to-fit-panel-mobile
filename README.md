@@ -5,7 +5,7 @@ Kurum yöneticileri ve personeli için Flutter uygulaması. Backend: `fat-to-fit
 ## Çalıştırma
 
 ```bash
-flutter run --dart-define=GATEWAY_URL=http://demo.localhost:8080
+flutter run --dart-define=GATEWAY_URL=http://demo.localhost:8000
 ```
 
 - `GATEWAY_URL`: ortak panel giriş adresi (backend `DEMO_PANEL_DOMAIN`). Release derlemesinde yalnız https kabul edilir; varsayılan http adresle giriş yapılamaz.
