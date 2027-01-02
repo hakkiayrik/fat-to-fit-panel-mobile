@@ -6,13 +6,15 @@ import '../../core/session/providers.dart';
 import '../../core/ui/components.dart';
 import '../../core/ui/contact_buttons.dart';
 import '../../core/ui/state_views.dart';
+import '../measurements/measurements_page.dart';
+import '../programs/programs_page.dart';
 
 final userProvider = FutureProvider.autoDispose.family<Json, int>(
   (ref, id) async => await ref.watch(apiProvider).get('user/$id') as Json,
   dependencies: [apiProvider],
 );
 
-/// Salt okunur danışan kartı: iletişim bilgisi ve özellikler.
+/// Danışan kartı: iletişim bilgisi, özellikler, ölçüm ve program girişleri.
 class UserDetailPage extends ConsumerWidget {
   const UserDetailPage({super.key, required this.id, required this.name});
 
@@ -22,6 +24,7 @@ class UserDetailPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final provider = userProvider(id);
+    final session = ref.watch(currentSessionProvider);
 
     return Scaffold(
       appBar: AppBar(title: const Text('Danışan')),
@@ -46,6 +49,17 @@ class UserDetailPage extends ConsumerWidget {
               _DetailHeader(id, fullName),
               Center(child: ContactButtons(user['phone'] as String?, name: fullName)),
               const SizedBox(height: 12),
+              if (session.can('access-body-metric') || session.can('access-program')) ...[
+                SectionCard(
+                  children: [
+                    if (session.can('access-body-metric'))
+                      _Link(Icons.straighten, 'Ölçümler', MeasurementsPage(userId: id, name: fullName)),
+                    if (session.can('access-program'))
+                      _Link(Icons.event_note_outlined, 'Programlar', ProgramsPage(userId: id, name: fullName)),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
               SectionCard(children: [_Row('E-posta', user['email']), _Row('Telefon', user['phone'])]),
               for (final group in groups)
                 SectionCard(
@@ -79,6 +93,22 @@ class _DetailHeader extends StatelessWidget {
         Text(name, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
       ],
     ),
+  );
+}
+
+class _Link extends StatelessWidget {
+  const _Link(this.icon, this.label, this.page);
+
+  final IconData icon;
+  final String label;
+  final Widget page;
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+    leading: Icon(icon),
+    title: Text(label),
+    trailing: const Icon(Icons.chevron_right),
+    onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => page)),
   );
 }
 
